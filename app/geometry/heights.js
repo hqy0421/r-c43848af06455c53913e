@@ -1,4 +1,4 @@
-class PrefixSums {
+export class PrefixSums {
   constructor(values) {
     this.tree = new Float64Array(values.length + 1);
     for (let i = 1; i < this.tree.length; i++) {
@@ -57,6 +57,16 @@ function wrappedLines(text, columns) {
   return lines;
 }
 
+export function tableCellColumns(width, columnCount) {
+  const columns = Math.max(8, Math.floor((width - 72) / 8.2));
+  return Math.max(5, Math.floor(columns / columnCount) - 2);
+}
+
+export function estimateTableRow(row, cellColumns) {
+  const lines = Math.max(...row.map(cell => wrappedLines(cell, cellColumns)));
+  return 17 + 20 * lines;
+}
+
 export function estimateBlock(block, width, expanded = false) {
   const columns = Math.max(8, Math.floor((width - 72) / 8.2));
   let height = 64 + 29 * wrappedLines(block.title, Math.max(8, Math.floor(columns * .76)));
@@ -64,11 +74,10 @@ export function estimateBlock(block, width, expanded = false) {
     height += 12 + 23 * wrappedLines(text, columns);
   }
   if (block.kind === 'table') {
-    const cellColumns = Math.max(5, Math.floor(columns / block.columns.length) - 2);
+    const cellColumns = tableCellColumns(width, block.columns.length);
     height += 36;
     for (const row of block.rows) {
-      const lines = Math.max(...row.map(cell => wrappedLines(cell, cellColumns)));
-      height += 17 + 20 * lines;
+      height += estimateTableRow(row, cellColumns);
     }
   }
   if (block.kind === 'procedure') {

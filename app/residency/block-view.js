@@ -7,19 +7,17 @@ function element(tag, name, text) {
 
 function renderTable(block) {
   const table = element('table', 'reading-table');
+  table.setAttribute('aria-rowcount', String(block.rows.length + 1));
   const head = table.createTHead().insertRow();
+  head.setAttribute('aria-rowindex', '1');
   for (const label of block.columns) {
     const th = element('th', '', label);
     th.scope = 'col';
     head.append(th);
   }
-  const body = table.createTBody();
-  for (const cells of block.rows) {
-    const row = body.insertRow();
-    for (const value of cells) {
-      row.insertCell().textContent = value;
-    }
-  }
+  // The body starts empty; the table window mounts the rows near the
+  // viewport and reserves the rest with spacer rows.
+  table.createTBody();
   table.setAttribute('aria-label', block.title);
   return table;
 }

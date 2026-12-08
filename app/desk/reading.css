@@ -89,8 +89,13 @@
   background: #e5eadc;
   color: #354c38;
 }
-.reading-table tr:nth-child(even) {
+.reading-table tbody tr.row-alt {
   background: #f1f2e9;
+}
+.reading-table tr.row-space td {
+  padding: 0;
+  border-bottom: 0;
+  line-height: 0;
 }
 .procedure {
   padding-left: 1.6rem;

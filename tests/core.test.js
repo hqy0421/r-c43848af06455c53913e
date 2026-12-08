@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseManual, ManualError } from '../app/document/parse.js';
 import { Catalog, searchCatalog } from '../app/document/catalog.js';
 import { HeightIndex } from '../app/geometry/heights.js';
+import { RowHeights, estimateTableRows, planRowWindow, snapshotRowAnchor, resolveRowAnchor } from '../app/geometry/rows.js';
 import { snapshotAnchor, resolveAnchor, planWindow, pageTarget } from '../app/geometry/window.js';
 import { ReadingTrail } from '../app/navigation/trail.js';
 import { markEligibility, ReadingMarks } from '../app/navigation/marks.js';
@@ -54,6 +55,62 @@ test('height index applies fractional updates and assigns exact boundaries to th
   assert.equal(heights.accept(0, heights.heights[0]), null);
   heights.reset(640, new Set());
   assert.equal(heights.measured, 0);
+});
+
+test('row heights estimate every table row and track measured corrections', () => {
+  const table = catalog.find('reading-123').block;
+  const estimates = estimateTableRows(table, 800);
+  assert.equal(estimates.length, table.rows.length);
+  assert.ok(estimates.every(height => height >= 37));
+  const rows = new RowHeights(estimates);
+  const start = rows.total;
+  const change = rows.accept(1200, rows.heights[1200] + 33.5);
+  assert.equal(change.first, true);
+  assert.equal(rows.measured, 1);
+  assert.equal(rows.total - start, 33.5);
+  assert.equal(rows.locate(rows.top(1201)), 1201);
+  assert.equal(rows.locate(rows.top(1201) - .01), 1200);
+  assert.equal(rows.accept(1200, rows.heights[1200]), null);
+  assert.equal(rows.accept(-1, 40), null);
+  assert.equal(rows.accept(2400, 40), null);
+});
+
+test('row window covers the visible range with reserve and follows a deep jump', () => {
+  const rows = new RowHeights(Array.from({ length: 2400 }, () => 40));
+  const win = planRowWindow(rows, 20000, 21000, 500);
+  assert.equal(win.first, 487);
+  assert.equal(win.last, 537);
+  assert.equal(win.before, 487 * 40);
+  assert.equal(win.after, (2400 - 538) * 40);
+  assert.ok(Math.abs(win.before + (win.last + 1 - win.first) * 40 + win.after - rows.total) < 1e-8);
+  const topEdge = planRowWindow(rows, 0, 500, 500);
+  assert.equal(topEdge.first, 0);
+  const bottomEdge = planRowWindow(rows, rows.total - 200, rows.total, 500);
+  assert.equal(bottomEdge.last, 2399);
+  assert.equal(bottomEdge.after, 0);
+});
+
+test('row window keeps the nearest rows when the table leaves the reserve', () => {
+  const rows = new RowHeights(Array.from({ length: 100 }, () => 10));
+  const above = planRowWindow(rows, -2000, -1000, 50);
+  assert.equal(above.first, 99);
+  assert.equal(above.last, 99);
+  const below = planRowWindow(rows, 2000, 2100, 50);
+  assert.equal(below.first, 0);
+  assert.equal(below.last, 0);
+});
+
+test('a row correction above the reader shifts the anchor, one below does not', () => {
+  const rows = new RowHeights(Array.from({ length: 400 }, () => 40));
+  const anchor = snapshotRowAnchor(rows, 10005);
+  assert.equal(anchor.row, 250);
+  assert.equal(anchor.offset, 5);
+  rows.accept(100, rows.heights[100] + 76);
+  assert.equal(resolveRowAnchor(rows, anchor), 10005 + 76);
+  rows.accept(300, rows.heights[300] + 90);
+  assert.equal(resolveRowAnchor(rows, anchor), 10005 + 76);
+  rows.accept(250, rows.heights[250] + 12);
+  assert.equal(resolveRowAnchor(rows, anchor), 10005 + 76);
 });
 
 test('an upstream height correction changes absolute pixels but preserves key and offset', () => {

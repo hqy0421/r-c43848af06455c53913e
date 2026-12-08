@@ -52,12 +52,14 @@ export class ReaderNavigation {
     const { anchor } = pending;
     const before = this.surface.viewport.scrollTop;
     const target = this.surface.seek(anchor);
-    const position = this.surface.position(anchor.key);
+    const position = this.surface.position(anchor.key, anchor.offset);
     if (!target.ok || !position) {
       this.finish(pending, { ok: false, reason: target.reason ?? 'Reading disappeared' });
       return;
     }
-    if (position.resident && position.measured && position.overlap > 0 &&
+    const rowReady = !position.row ||
+      (position.row.resident && position.row.measured && position.row.overlap > 0);
+    if (position.resident && position.measured && position.overlap > 0 && rowReady &&
         Math.abs(before - target.top) <= 1) {
       this.finish(pending, { ok: true, top: target.top, limited: target.limited });
       return;

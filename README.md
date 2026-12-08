@@ -1,6 +1,6 @@
 # VirtualResidency
 
-A local long-document reader that measures the work of keeping a variable-height viewport resident. The bundled Estuary Survey Field Manual has 12 chapters, 240 reading blocks and a 90-row table. The second sample is a different edition of the same manual.
+A local long-document reader that measures the work of keeping a variable-height viewport resident. The bundled Estuary Survey Field Manual has 12 chapters, 240 reading blocks and a 2,400-row observation table. The second sample is a different edition of the same manual.
 
 ## Run on Windows
 
@@ -17,6 +17,7 @@ Open [the local reading desk](http://127.0.0.1:4176). Set `$env:PORT` before sta
 ## Use the reader
 
 - Open **Western Pools** in the outline, then use **Back** and **Forward**. The reader mounts cold readings, measures their border boxes, and confirms the destination before adding a history entry.
+- Open **Clay Bank** and scroll into the **Cross-section** table. Only the rows near the viewport stay resident; the header and column alignment stay mounted while two spacer rows hold the scroll space of the evicted rows. Drag the scrollbar deep into the table and the rows at that depth appear directly. When a measured row corrects its height, the row under the reader stays in place. Save a mark in the middle of the table, reload, and restore it — arrival is confirmed only once the target row is mounted, measured and readable.
 - Search for **Handover 4** in **Find**. Open its reading and expand the notes. Inspect the change in resident nodes or open **Inspect height estimates** to compare measured heights and the current scroll extent.
 - Save a reading under **Marks**, reload the page, and restore it. Then open `app/samples/estuary-revised.json` in **Open manual** to see the edition check. Imported manuals use format 1, with a manual ID, edition and ordered chapters containing essay, table, record or procedure blocks. The samples show the required fields.
 - Use **Run walk** to visit measured stations and **Save measurements** to export the interval samples, DOM counts, target boxes, and browser resource timing. A station outside the configured limits appears as over budget. A station without evidence stops the walk.

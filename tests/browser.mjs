@@ -235,6 +235,71 @@ try {
     checkpoints: trace.analysis.peaks,
   });
 
+  await page.locator('[data-pane="find"]').click();
+  await page.locator('#kind').selectOption('table');
+  await page.locator('#query').fill('T123 / 1500');
+  await page.locator('#matches button').first().click();
+  await status('Arrived · Clay Bank / Cross-section');
+  const table = reading('reading-123');
+  const residentRows = await table.locator('tbody tr[data-row]').count();
+  assert.ok(residentRows > 4 && residentRows < 200, 'resident rows ' + residentRows);
+  const tableDom = await table.evaluate(node => node.getElementsByTagName('*').length);
+  assert.ok(tableDom < 1500, 'table DOM ' + tableDom);
+  const tbodyHeight = await table.locator('tbody').evaluate(node => node.getBoundingClientRect().height);
+  assert.ok(tbodyHeight > 80000, 'tbody extent ' + tbodyHeight);
+  assert.equal(await table.locator('thead th').count(), 3);
+  assert.equal(await table.evaluate(node => node.querySelector('table').getAttribute('aria-rowcount')), '2401');
+  const columnDrift = await table.evaluate(node => {
+    const head = node.querySelector('thead th').getBoundingClientRect();
+    const cell = node.querySelector('tbody tr[data-row] td').getBoundingClientRect();
+    return Math.abs(head.left - cell.left) + Math.abs(head.width - cell.width);
+  });
+  assert.ok(columnDrift < 1, 'column drift ' + columnDrift);
+  evidence.cases.push({ case: 'long table window', residentRows, tableDom, tbodyHeight: Math.round(tbodyHeight), columnDrift });
+
+  await page.locator('#viewport').evaluate(node => { node.scrollTop += 90000; });
+  await page.waitForFunction(() => {
+    const rows = [...document.querySelectorAll('[data-key="reading-123"] tbody tr[data-row]')];
+    return rows.length > 4 && Number(rows[0].dataset.row) > 500;
+  });
+  const deepRows = await table.locator('tbody tr[data-row]').evaluateAll(nodes => nodes.map(node => Number(node.dataset.row)));
+  for (let i = 1; i < deepRows.length; i++) assert.equal(deepRows[i], deepRows[i - 1] + 1);
+  assert.match(await table.locator('tbody tr[data-row] td').first().textContent(), /^T123 \/ \d+$/);
+  evidence.cases.push({ case: 'fast drag into table depth', firstRow: deepRows[0], residentRows: deepRows.length });
+
+  const topRow = () => page.locator('#viewport').evaluate(() => {
+    const frame = document.querySelector('#viewport').getBoundingClientRect();
+    for (const row of document.querySelectorAll('[data-key="reading-123"] tbody tr[data-row]')) {
+      const box = row.getBoundingClientRect();
+      if (box.bottom > frame.top + 1) return row.dataset.row;
+    }
+    return null;
+  });
+  const kept = await topRow();
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await topRow(), kept, 'row under the reader was swapped at frame ' + i);
+  }
+  evidence.cases.push({ case: 'reading row survives height corrections', row: kept });
+
+  await page.locator('[data-pane="marks"]').click();
+  await page.locator('#mark-label').fill('Deep table row');
+  await page.locator('#mark-form button').click();
+  await status('Saved reading mark');
+  const savedDeep = await scrollTop();
+  const savedRow = Number(await topRow());
+  await page.reload();
+  await status('Opened Estuary Survey Field Manual');
+  await page.locator('[data-pane="marks"]').click();
+  await page.getByRole('button', { name: 'Deep table row' }).click();
+  await status('Arrived · Clay Bank / Cross-section');
+  const restoredDeep = await scrollTop();
+  assert.ok(Math.abs(savedDeep - restoredDeep) < 1500, savedDeep + ' vs ' + restoredDeep);
+  const restoredRow = Number(await topRow());
+  assert.ok(restoredRow > 500, 'restored row ' + restoredRow);
+  assert.ok(Math.abs(restoredRow - savedRow) <= 30, savedRow + ' vs ' + restoredRow);
+  evidence.cases.push({ case: 'mark restores a readable deep row', saved: savedDeep, restored: restoredDeep, savedRow, restoredRow });
+
   const supported = await cdp.send('Performance.getMetrics');
   evidence.chromiumMetrics = Object.fromEntries(supported.metrics
     .filter(item => ['Nodes', 'LayoutCount', 'RecalcStyleCount', 'LayoutDuration', 'RecalcStyleDuration', 'TaskDuration'].includes(item.name))

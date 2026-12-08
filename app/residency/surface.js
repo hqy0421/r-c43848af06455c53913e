@@ -1,7 +1,9 @@
 import { HeightIndex } from '../geometry/heights.js';
+import { RowHeights, estimateTableRows } from '../geometry/rows.js';
 import { planWindow, snapshotAnchor, resolveAnchor, overlapAt, pageTarget } from '../geometry/window.js';
 import { createBlock, inspectReading } from './block-view.js';
 import { BoxObserver } from './measurement.js';
+import { TableWindow } from './table-window.js';
 
 export class ReadingSurface {
   constructor(catalog, viewport, canvas, layer, onFrame) {
@@ -12,6 +14,8 @@ export class ReadingSurface {
     this.onFrame = onFrame;
     this.expanded = new Set();
     this.nodes = new Map();
+    this.tables = new Map();
+    this.rowMetrics = new Map();
     this.heights = new HeightIndex(catalog, viewport.clientWidth, this.expanded);
     this.margin = 500;
     this.ticket = null;
@@ -50,6 +54,11 @@ export class ReadingSurface {
   evict(key) {
     const node = this.nodes.get(key);
     this.observer.forget(node);
+    const table = this.tables.get(key);
+    if (table) {
+      table.dispose();
+      this.tables.delete(key);
+    }
     node.remove();
     this.nodes.delete(key);
     this.counters.evicted++;
@@ -63,6 +72,15 @@ export class ReadingSurface {
     });
     this.nodes.set(entry.key, node);
     this.observer.watch(node, entry.index, this.heights.epoch);
+    if (entry.block.kind === 'table') {
+      let rows = this.rowMetrics.get(entry.key);
+      if (!rows) {
+        rows = new RowHeights(estimateTableRows(entry.block, this.heights.width));
+        this.rowMetrics.set(entry.key, rows);
+      }
+      const table = new TableWindow(entry.block, node, this.viewport, rows, () => this.schedule('rows'));
+      this.tables.set(entry.key, table);
+    }
     this.counters.mounted++;
     return node;
   }
@@ -106,6 +124,7 @@ export class ReadingSurface {
     if (width > 0 && width !== this.heights.width) {
       for (const key of this.nodes.keys()) this.evict(key);
       this.heights.reset(width, this.expanded);
+      this.rowMetrics.clear();
       reset = true;
     }
     const changes = [];
@@ -118,6 +137,7 @@ export class ReadingSurface {
     if ((reset || changes.length) && anchor) this.applyAnchor(anchor);
     this.plan = planWindow(this.heights, this.viewport.scrollTop, this.viewport.clientHeight, this.margin);
     this.reconcile(this.plan);
+    this.updateTables();
     this.counters.commits++;
     this.onFrame({
       time: start,
@@ -128,6 +148,16 @@ export class ReadingSurface {
       resident: this.nodes.size,
       top: this.viewport.scrollTop,
     });
+  }
+
+  updateTables() {
+    if (!this.tables.size) return;
+    const frame = this.viewport.getBoundingClientRect();
+    const top = frame.top + this.viewport.clientTop;
+    const height = this.viewport.clientHeight;
+    for (const table of this.tables.values()) {
+      table.update(top, height, this.margin);
+    }
   }
 
   seek(anchor) {
@@ -145,15 +175,17 @@ export class ReadingSurface {
     this.schedule('page');
   }
 
-  position(key) {
+  position(key, offset = null) {
     const entry = this.catalog.find(key);
     if (!entry) return null;
+    const table = this.tables.get(key);
     return {
       resident: this.nodes.has(key),
       measured: Boolean(this.heights.known[entry.index]),
       height: this.heights.heights[entry.index],
       top: this.heights.top(entry.index),
       overlap: overlapAt(this.heights, entry.index, this.viewport.scrollTop, this.viewport.clientHeight),
+      row: table && Number.isFinite(offset) ? table.probe(offset) : null,
     };
   }
 
@@ -174,6 +206,7 @@ export class ReadingSurface {
       dom: entries.reduce((sum, entry) => sum + entry.nodes, 0),
       entries,
       range: { ...this.plan },
+      tables: [...this.tables.values()].map(table => table.stats()),
       observer: this.observer.stats(),
       counters: { ...this.counters },
       layoutReadMs: performance.now() - start,
@@ -186,6 +219,9 @@ export class ReadingSurface {
     this.viewport.removeEventListener('scroll', this.scroll);
     if (this.ticket !== null) cancelAnimationFrame(this.ticket);
     this.observer.close();
+    for (const table of this.tables.values()) table.dispose();
+    this.tables.clear();
+    this.rowMetrics.clear();
     this.nodes.clear();
     this.layer.replaceChildren();
     this.canvas.style.height = '0px';

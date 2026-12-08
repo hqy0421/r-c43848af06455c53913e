@@ -30,6 +30,14 @@ const fieldText = [
   'The approach changes at the top of the flats. Ordinary walking distance along the near bank looks shorter than the direct line across the channel. Use the permanent station identifiers when transferring the measurements.',
   'After the heavy tide there may be a second patch of wet ground behind the line of reeds. Allow time for the water to drain. Photograph the dry reference board before putting the observation in the handover notes.',
 ];
+const bankNotes = [
+  'Lower marker visible',
+  'Reedy edge · depth read from board',
+  'Dry ledge and soft bank',
+  'Soft margin · probe twice before reading the board and note any pooled water behind the edge',
+  'Exposed clay shelf undercut by the last tide · photograph the face before approaching and keep to the marked line along the top',
+  'Reed mat hides the waterline · use the numbered boards and record the offset from the nearest permanent station before moving downstream',
+];
 const chapters = places.map(([title, description], group) => ({
   id: 'reach-' + (group + 1),
   title,
@@ -39,14 +47,17 @@ const chapters = places.map(([title, description], group) => ({
     const paragraphs = Array.from({ length: 1 + n % 5 }, (_, i) => fieldText[(n * 5 + i) % fieldText.length]);
     const base = { id: 'reading-' + (n + 1), title: subject, paragraphs };
     if (n % 8 === 2) {
+      const tall = n === 122;
       return {
         ...base,
         kind: 'table',
         columns: ['Station', 'Depth', 'Bank condition'],
-        rows: Array.from({ length: n === 122 ? 90 : 6 + n % 13 }, (_, row) => [
+        rows: Array.from({ length: tall ? 2400 : 6 + n % 13 }, (_, row) => [
           'T' + (n + 1) + ' / ' + (row + 1),
           ((row * 11 + n) % 260) + ' cm',
-          ['Lower marker visible', 'Reedy edge · depth read from board', 'Dry ledge and soft bank'][row % 3],
+          tall
+            ? bankNotes[(row * 5 + n) % bankNotes.length]
+            : ['Lower marker visible', 'Reedy edge · depth read from board', 'Dry ledge and soft bank'][row % 3],
         ]),
       };
     }
